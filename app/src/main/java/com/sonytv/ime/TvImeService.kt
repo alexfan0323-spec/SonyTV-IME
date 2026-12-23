@@ -136,7 +136,7 @@ class TvImeService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && composing.isNotEmpty()) {
             deleteOneChar()
             return true

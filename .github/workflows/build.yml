@@ -23,13 +23,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: 配置 Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
       - name: 编译 Release APK
-        run: gradle :app:assembleRelease --no-daemon
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: 重命名产物
         run: |

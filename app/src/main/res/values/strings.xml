@@ -1,5 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">大屏极简输入法</string>
-    <string name="subtype_zh_cn">中文拼音 / 扫码跨屏</string>
+    <string name="app_name">SonyTV IME</string>
+    <string name="subtype_label">Pinyin / English / QR &amp; Voice</string>
+
+    <string name="qr_title">Scan to Type</string>
+    <string name="qr_subtitle">Type / Paste / Voice</string>
+
+    <string name="key_clear">Clear</string>
+    <string name="key_hide">Hide</string>
+    <string name="key_lang_cn">CN/EN</string>
+    <string name="key_lang_en">EN/CN</string>
+    <string name="key_sym">Sym</string>
+    <string name="key_abc">ABC</string>
+    <string name="key_back">Back</string>
+    <string name="key_to_en_sym">EN Sym</string>
+    <string name="key_to_cn_sym">CN Sym</string>
+    <string name="key_voice">Voice</string>
+    <string name="key_stop">Stop</string>
+
+    <string name="mode_cn_pinyin">Pinyin</string>
+    <string name="mode_en">English</string>
+    <string name="mode_cn_sym">CN Symbols</string>
+    <string name="mode_en_sym">EN Symbols</string>
+
+    <string name="hint_default">D-Pad to type · Right: Offline ZH/EN Voice · Left: Scan QR</string>
+    <string name="hint_cn_sym">Chinese punctuation · Press EN Sym to switch</string>
+    <string name="hint_en_sym">English symbols · Press CN Sym to switch</string>
+
+    <string name="voice_listening_badge">🎤 Listening</string>
+    <string name="voice_prompt">Speak now (ZH/EN supported, pause or press Stop to finish)</string>
+    <string name="voice_committed">Inserted: %1$s</string>
+    <string name="voice_empty">No speech detected, please try again</string>
+    <string name="voice_no_perm">Microphone permission required in TV Settings</string>
+    <string name="voice_init_fail">Voice engine failed to load: %1$s</string>
+    <string name="voice_mic_fail">Unable to initialize TV microphone</string>
+    <string name="voice_err">Recording error: %1$s</string>
+
+    <string name="settings_title">SonyTV IME</string>
+    <string name="settings_desc">Open-source · Ad-free · Offline Pinyin &amp; ZH/EN Voice · LAN QR Typing\n\nSetup: Settings → System → Keyboard → Enable &amp; select as default\nQR URL: %1$s</string>
+    <string name="settings_open_btn">Open Keyboard Settings</string>
 </resources>

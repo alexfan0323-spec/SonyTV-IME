@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">大屏极简输入法</string>
+    <string name="subtype_label">中文拼音 / 英文 / 扫码语音</string>
+
+    <string name="qr_title">手机扫码输入</string>
+    <string name="qr_subtitle">扫码打字/语音</string>
+
+    <string name="key_clear">清空</string>
+    <string name="key_hide">收起</string>
+    <string name="key_lang_cn">中/英</string>
+    <string name="key_lang_en">英/中</string>
+    <string name="key_sym">符</string>
+    <string name="key_abc">字母</string>
+    <string name="key_back">返回</string>
+    <string name="key_to_en_sym">切英符</string>
+    <string name="key_to_cn_sym">切中符</string>
+    <string name="key_voice">语音</string>
+    <string name="key_stop">停止</string>
+
+    <string name="mode_cn_pinyin">中文拼音</string>
+    <string name="mode_en">英文模式</string>
+    <string name="mode_cn_sym">中文符号</string>
+    <string name="mode_en_sym">英文符号</string>
+
+    <string name="hint_default">支持多字全拼与首字母简拼 · 右侧「语音」中英离线识别 · 左侧手机扫码</string>
+    <string name="hint_cn_sym">当前为中文全角标点，点左下角「切英符」切换英文符号</string>
+    <string name="hint_en_sym">当前为英文半角符号，点左下角「切中符」切换中文标点</string>
+
+    <string name="voice_listening_badge">🎤 录音中</string>
+    <string name="voice_prompt">请说话（支持中英文，说完停顿或再按停止）</string>
+    <string name="voice_committed">已上屏：%1$s</string>
+    <string name="voice_empty">未检测到语音，请重试</string>
+    <string name="voice_no_perm">缺少录音权限，请在系统设置中授予麦克风权限</string>
+    <string name="voice_init_fail">语音引擎加载失败：%1$s</string>
+    <string name="voice_mic_fail">无法初始化电视麦克风</string>
+    <string name="voice_err">录音异常：%1$s</string>
+
+    <string name="settings_title">大屏极简输入法 (SonyTV-IME)</string>
+    <string name="settings_desc">开源免费 · 无广告 · 离线中文拼音与中英语音 · 局域网手机扫码跨屏输入\n\n启用步骤：系统设置 → 语言与输入法 → 勾选并设为默认输入法\n扫码地址：%1$s</string>
+    <string name="settings_open_btn">打开系统输入法设置</string>
+</resources>

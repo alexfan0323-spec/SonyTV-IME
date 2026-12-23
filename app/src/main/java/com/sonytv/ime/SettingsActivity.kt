@@ -33,7 +33,7 @@ class SettingsActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "大屏极简输入法 (SonyTV-IME)"
+            text = getString(R.string.settings_title)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             typeface = Typeface.DEFAULT_BOLD
@@ -41,9 +41,7 @@ class SettingsActivity : Activity() {
         root.addView(title)
 
         val desc = TextView(this).apply {
-            text = "开源免费 · 无广告 · 离线中文拼音 · 局域网手机扫码跨屏输入\n\n" +
-                "启用步骤：系统设置 → 语言与输入法 → 勾选并设为默认输入法\n" +
-                "扫码地址：$url"
+            text = getString(R.string.settings_desc, url)
             setTextColor(Color.parseColor("#CBD5E1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             gravity = Gravity.CENTER
@@ -60,7 +58,7 @@ class SettingsActivity : Activity() {
         root.addView(qr)
 
         val btnOpenSettings = Button(this).apply {
-            text = "打开系统输入法设置"
+            text = getString(R.string.settings_open_btn)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setBackgroundResource(R.drawable.key_bg)

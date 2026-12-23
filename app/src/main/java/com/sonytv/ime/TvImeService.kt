@@ -15,6 +15,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 
 /**
  * 大屏极简电视输入法核心服务（v1.1.0）：
@@ -32,9 +33,9 @@ class TvImeService : InputMethodService() {
     private var httpServer: LanHttpServer? = null
 
     private val composing = StringBuilder()
-    private var isChineseMode = true
+    private var isChineseMode = Locale.getDefault().language.startsWith("zh")
     private var isSymbolMode = false
-    private var isChineseSymbol = true
+    private var isChineseSymbol = Locale.getDefault().language.startsWith("zh")
 
     // 语音识别实时状态
     private var voiceStatusText: String? = null
@@ -109,7 +110,7 @@ class TvImeService : InputMethodService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(4), 0, dp(12), 0)
-            text = "中文拼音"
+            text = getString(if (isChineseMode) R.string.mode_cn_pinyin else R.string.mode_en)
         }
         topBar.addView(tvComposing)
 
@@ -200,7 +201,7 @@ class TvImeService : InputMethodService() {
                     composing.isNotEmpty() -> deleteOneChar()
                     isSymbolMode -> {
                         isSymbolMode = false
-                        btnSymbolToggle?.text = "符"
+                        btnSymbolToggle?.text = getString(R.string.key_sym)
                         renderMiddleKeys()
                         updateTopBar()
                     }
@@ -310,7 +311,7 @@ class TvImeService : InputMethodService() {
         }
 
         val title = TextView(this).apply {
-            text = "手机扫码输入"
+            text = getString(R.string.qr_title)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
@@ -331,7 +332,7 @@ class TvImeService : InputMethodService() {
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             gravity = Gravity.CENTER
-            text = "扫码打字/语音"
+            text = getString(R.string.qr_subtitle)
         }
         card.addView(tvUrlHint)
 
@@ -359,20 +360,20 @@ class TvImeService : InputMethodService() {
                 listOf("A", "B", "C", "D", "E", "F", "G").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
                 listOf("H", "I", "J", "K", "L", "M", "N").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
                 listOf("O", "P", "Q", "R", "S", "T").map { KeySpec(it) } + listOf(
-                    KeySpec("清空", isFunc = true, action = "CLEAR"),
-                    KeySpec("收起", isFunc = true, action = "HIDE")
+                    KeySpec(getString(R.string.key_clear), isFunc = true, action = "CLEAR"),
+                    KeySpec(getString(R.string.key_hide), isFunc = true, action = "HIDE")
                 ),
-                listOf(KeySpec(if (isChineseMode) "中/英" else "英/中", isFunc = true, action = "LANG")) +
+                listOf(KeySpec(getString(if (isChineseMode) R.string.key_lang_cn else R.string.key_lang_en), isFunc = true, action = "LANG")) +
                     listOf("U", "V", "W", "X", "Y", "Z").map { KeySpec(it) } +
                     listOf(KeySpec("␣", isFunc = true, action = "SPACE"))
             )
             isChineseSymbol -> listOf(
                 listOf("，", "。", "、", "；", "：", "？", "！").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
                 listOf("“", "”", "‘", "’", "（", "）", "《").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
-                listOf("》", "【", "】", "—", "…", "·", "￥").map { KeySpec(it) } + KeySpec("清空", isFunc = true, action = "CLEAR"),
+                listOf("》", "【", "】", "—", "…", "·", "￥").map { KeySpec(it) } + KeySpec(getString(R.string.key_clear), isFunc = true, action = "CLEAR"),
                 listOf(
-                    KeySpec("切英符", isFunc = true, action = "SYM_LANG"),
-                    KeySpec("返回", isFunc = true, action = "SYM")
+                    KeySpec(getString(R.string.key_to_en_sym), isFunc = true, action = "SYM_LANG"),
+                    KeySpec(getString(R.string.key_back), isFunc = true, action = "SYM")
                 ) + listOf("～", "〈", "〉", "「", "」", "␣").map {
                     if (it == "␣") KeySpec("␣", isFunc = true, action = "SPACE") else KeySpec(it)
                 }
@@ -380,10 +381,10 @@ class TvImeService : InputMethodService() {
             else -> listOf(
                 listOf(",", ".", "/", ":", ";", "?", "!").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
                 listOf("@", "-", "_", "(", ")", "[", "]").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
-                listOf("+", "=", "#", "*", "&", "%", "$").map { KeySpec(it) } + KeySpec("清空", isFunc = true, action = "CLEAR"),
+                listOf("+", "=", "#", "*", "&", "%", "$").map { KeySpec(it) } + KeySpec(getString(R.string.key_clear), isFunc = true, action = "CLEAR"),
                 listOf(
-                    KeySpec("切中符", isFunc = true, action = "SYM_LANG"),
-                    KeySpec("返回", isFunc = true, action = "SYM")
+                    KeySpec(getString(R.string.key_to_cn_sym), isFunc = true, action = "SYM_LANG"),
+                    KeySpec(getString(R.string.key_back), isFunc = true, action = "SYM")
                 ) + listOf("~", "'", "\"", "\\", "|", "␣").map {
                     if (it == "␣") KeySpec("␣", isFunc = true, action = "SPACE") else KeySpec(it)
                 }
@@ -426,9 +427,9 @@ class TvImeService : InputMethodService() {
         rightGridContainer = container
 
         val rows = listOf(
-            listOf(KeySpec("1"), KeySpec("2"), KeySpec("3"), KeySpec("符", isFunc = true, action = "SYM")),
+            listOf(KeySpec("1"), KeySpec("2"), KeySpec("3"), KeySpec(getString(R.string.key_sym), isFunc = true, action = "SYM")),
             listOf(KeySpec("4"), KeySpec("5"), KeySpec("6"), KeySpec("@")),
-            listOf(KeySpec("7"), KeySpec("8"), KeySpec("9"), KeySpec("语音", isFunc = true, action = "VOICE")),
+            listOf(KeySpec("7"), KeySpec("8"), KeySpec("9"), KeySpec(getString(R.string.key_voice), isFunc = true, action = "VOICE")),
             listOf(
                 KeySpec("←", isFunc = true, action = "LEFT"),
                 KeySpec("→", isFunc = true, action = "RIGHT"),
@@ -513,7 +514,7 @@ class TvImeService : InputMethodService() {
                     commitFullText(composing.toString())
                 }
                 isChineseMode = !isChineseMode
-                btnLangToggle?.text = if (isChineseMode) "中/英" else "英/中"
+                btnLangToggle?.text = getString(if (isChineseMode) R.string.key_lang_cn else R.string.key_lang_en)
                 updateTopBar()
             }
             "SYM" -> {
@@ -521,7 +522,7 @@ class TvImeService : InputMethodService() {
                     isChineseSymbol = isChineseMode
                 }
                 isSymbolMode = !isSymbolMode
-                btnSymbolToggle?.text = if (isSymbolMode) "字母" else "符"
+                btnSymbolToggle?.text = getString(if (isSymbolMode) R.string.key_abc else R.string.key_sym)
                 renderMiddleKeys()
                 updateTopBar()
             }
@@ -566,7 +567,7 @@ class TvImeService : InputMethodService() {
         if (composing.isNotEmpty()) {
             commitFullText(composing.toString())
         }
-        voiceStatusText = "🎤 请说话（支持中英文，说完停顿或再按停止）"
+        voiceStatusText = getString(R.string.voice_prompt)
         voicePartialText = ""
         updateVoiceButtonUi(active = true)
         updateTopBar()
@@ -584,9 +585,9 @@ class TvImeService : InputMethodService() {
                     voicePartialText = null
                     if (finalText.isNotEmpty()) {
                         currentInputConnection?.commitText(finalText, 1)
-                        voiceStatusText = "已上屏：$finalText"
+                        voiceStatusText = getString(R.string.voice_committed, finalText)
                     } else {
-                        voiceStatusText = "未检测到语音，请重试"
+                        voiceStatusText = getString(R.string.voice_empty)
                     }
                     updateTopBar()
                 }
@@ -613,7 +614,7 @@ class TvImeService : InputMethodService() {
 
     private fun updateVoiceButtonUi(active: Boolean) {
         btnVoiceKey?.apply {
-            text = if (active) "停止" else "语音"
+            text = getString(if (active) R.string.key_stop else R.string.key_voice)
             setBackgroundResource(if (active) R.drawable.key_voice_active_bg else R.drawable.key_func_bg)
         }
         updateCursorHighlight()
@@ -709,9 +710,9 @@ class TvImeService : InputMethodService() {
 
         // 优先展示实时语音识别状态与结果
         if (voiceRecognizer.isListening()) {
-            tvComposing?.text = "🎤 录音中"
+            tvComposing?.text = getString(R.string.voice_listening_badge)
             val live = TextView(this).apply {
-                text = if (!voicePartialText.isNullOrEmpty()) voicePartialText else (voiceStatusText ?: "请说话...")
+                text = if (!voicePartialText.isNullOrEmpty()) voicePartialText else (voiceStatusText ?: getString(R.string.voice_prompt))
                 setTextColor(Color.parseColor("#FDE047"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 typeface = Typeface.DEFAULT_BOLD
@@ -721,17 +722,21 @@ class TvImeService : InputMethodService() {
         }
 
         if (composing.isEmpty()) {
-            tvComposing?.text = when {
-                isSymbolMode && isChineseSymbol -> "中文符号"
-                isSymbolMode && !isChineseSymbol -> "英文符号"
-                isChineseMode -> "中文拼音"
-                else -> "英文模式"
-            }
-            val hintText = voiceStatusText ?: when {
-                isSymbolMode && isChineseSymbol -> "当前为中文全角标点，点左下角「切英符」切换英文符号"
-                isSymbolMode && !isChineseSymbol -> "当前为英文半角符号，点左下角「切中符」切换中文标点"
-                else -> "支持多字全拼与首字母简拼 · 右侧「语音」中英离线识别 · 左侧手机扫码"
-            }
+            tvComposing?.text = getString(
+                when {
+                    isSymbolMode && isChineseSymbol -> R.string.mode_cn_sym
+                    isSymbolMode && !isChineseSymbol -> R.string.mode_en_sym
+                    isChineseMode -> R.string.mode_cn_pinyin
+                    else -> R.string.mode_en
+                }
+            )
+            val hintText = voiceStatusText ?: getString(
+                when {
+                    isSymbolMode && isChineseSymbol -> R.string.hint_cn_sym
+                    isSymbolMode && !isChineseSymbol -> R.string.hint_en_sym
+                    else -> R.string.hint_default
+                }
+            )
             val hint = TextView(this).apply {
                 text = hintText
                 setTextColor(Color.parseColor("#94A3B8"))

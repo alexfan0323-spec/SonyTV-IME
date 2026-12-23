@@ -98,7 +98,7 @@ class VoiceRecognizer(private val context: Context) {
         onError: (String) -> Unit
     ) {
         if (!hasRecordPermission()) {
-            onError("缺少录音权限，请在系统设置中授予麦克风权限")
+            onError(context.getString(R.string.voice_no_perm))
             return
         }
         if (!isRecording.compareAndSet(false, true)) return
@@ -107,7 +107,7 @@ class VoiceRecognizer(private val context: Context) {
             val rec = ensureInitialized()
             if (rec == null) {
                 isRecording.set(false)
-                onError("语音引擎加载失败：${initError ?: "未知错误"}")
+                onError(context.getString(R.string.voice_init_fail, initError ?: "unknown"))
                 return@execute
             }
 
@@ -118,7 +118,7 @@ class VoiceRecognizer(private val context: Context) {
             )
             if (minBuf <= 0) {
                 isRecording.set(false)
-                onError("无法初始化电视麦克风")
+                onError(context.getString(R.string.voice_mic_fail))
                 return@execute
             }
 
@@ -137,7 +137,7 @@ class VoiceRecognizer(private val context: Context) {
                 )
                 if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
                     isRecording.set(false)
-                    onError("麦克风启动失败")
+                    onError(context.getString(R.string.voice_mic_fail))
                     return@execute
                 }
 
@@ -176,7 +176,7 @@ class VoiceRecognizer(private val context: Context) {
                 val finalText = formatBilingualText(rec.getResult(stream).text).ifEmpty { lastText }
                 onFinal(finalText)
             } catch (e: Throwable) {
-                onError("录音异常：${e.message ?: "请重试"}")
+                onError(context.getString(R.string.voice_err, e.message ?: "retry"))
             } finally {
                 isRecording.set(false)
                 try {

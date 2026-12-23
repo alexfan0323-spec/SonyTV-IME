@@ -192,25 +192,53 @@ private const val MOBILE_WEB_HTML = """<!DOCTYPE html>
 </head>
 <body>
   <div class="card">
-    <h2>📺 电视跨屏输入</h2>
-    <div class="sub">支持手机打字、粘贴长网址，或直接点击手机键盘语音输入</div>
+    <h2 id="title">📺 电视跨屏输入</h2>
+    <div class="sub" id="sub">支持手机打字、粘贴长网址，或直接点击手机键盘语音输入</div>
     <textarea id="input" placeholder="在这里输入或语音说话，点击发送到电视..." autofocus></textarea>
     <div class="row">
-      <button class="primary" onclick="sendText(false)">发送到电视</button>
-      <button class="success" onclick="sendText(true)">发送并搜索</button>
+      <button class="primary" id="btnSend" onclick="sendText(false)">发送到电视</button>
+      <button class="success" id="btnSendGo" onclick="sendText(true)">发送并搜索</button>
     </div>
     <div class="row">
-      <button onclick="sendAction('backspace')">⌫ 退格</button>
-      <button onclick="sendAction('enter')">⏎ 回车/搜索</button>
-      <button class="danger" onclick="sendAction('clear')">清空电视框</button>
+      <button id="btnBs" onclick="sendAction('backspace')">⌫ 退格</button>
+      <button id="btnEnter" onclick="sendAction('enter')">⏎ 回车/搜索</button>
+      <button class="danger" id="btnClear" onclick="sendAction('clear')">清空电视框</button>
     </div>
     <div class="row">
-      <button onclick="sendAction('hide')">收起电视键盘</button>
+      <button id="btnHide" onclick="sendAction('hide')">收起电视键盘</button>
     </div>
     <div id="toast"></div>
   </div>
 <script>
+  const isZh = (navigator.language || '').toLowerCase().startsWith('zh');
+  const i18n = isZh ? {
+    docTitle: '电视跨屏输入', title: '📺 电视跨屏输入',
+    sub: '支持手机打字、粘贴长网址，或直接点击手机键盘语音输入',
+    placeholder: '在这里输入或语音说话，点击发送到电视...',
+    send: '发送到电视', sendGo: '发送并搜索', bs: '⌫ 退格', enter: '⏎ 回车/搜索',
+    clear: '清空电视框', hide: '收起电视键盘',
+    empty: '请先输入内容', sent: '已发送到电视', sentGo: '已发送并触发搜索',
+    ok: '指令已发送', fail: '发送失败，请确认与电视在同一局域网'
+  } : {
+    docTitle: 'SonyTV Remote Input', title: '📺 TV Remote Input',
+    sub: 'Type, paste long URLs, or dictate using your phone keyboard',
+    placeholder: 'Type or dictate here, then tap Send to TV...',
+    send: 'Send to TV', sendGo: 'Send & Search', bs: '⌫ Backspace', enter: '⏎ Enter',
+    clear: 'Clear TV Box', hide: 'Hide TV Keyboard',
+    empty: 'Please enter text first', sent: 'Sent to TV', sentGo: 'Sent & submitted',
+    ok: 'Action sent', fail: 'Failed. Make sure phone and TV are on the same Wi-Fi'
+  };
+  document.title = i18n.docTitle;
+  document.getElementById('title').textContent = i18n.title;
+  document.getElementById('sub').textContent = i18n.sub;
   const input = document.getElementById('input');
+  input.placeholder = i18n.placeholder;
+  document.getElementById('btnSend').textContent = i18n.send;
+  document.getElementById('btnSendGo').textContent = i18n.sendGo;
+  document.getElementById('btnBs').textContent = i18n.bs;
+  document.getElementById('btnEnter').textContent = i18n.enter;
+  document.getElementById('btnClear').textContent = i18n.clear;
+  document.getElementById('btnHide').textContent = i18n.hide;
   const toast = document.getElementById('toast');
   function tip(msg) {
     toast.textContent = msg;
@@ -227,19 +255,19 @@ private const val MOBILE_WEB_HTML = """<!DOCTYPE html>
   }
   async function sendText(withEnter) {
     const text = input.value;
-    if (!text) { tip('请先输入内容'); return; }
+    if (!text) { tip(i18n.empty); return; }
     try {
       await post('/api/text', { text });
       if (withEnter) await post('/api/action', { action: 'enter' });
       input.value = '';
-      tip(withEnter ? '已发送并触发搜索' : '已发送到电视');
-    } catch (e) { tip('发送失败，请确认与电视在同一局域网'); }
+      tip(withEnter ? i18n.sentGo : i18n.sent);
+    } catch (e) { tip(i18n.fail); }
   }
   async function sendAction(action) {
     try {
       await post('/api/action', { action });
-      tip('指令已发送');
-    } catch (e) { tip('发送失败'); }
+      tip(i18n.ok);
+    } catch (e) { tip(i18n.fail); }
   }
 </script>
 </body>

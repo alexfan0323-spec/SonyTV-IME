@@ -17,20 +17,28 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 大屏极简电视输入法核心服务（v1.0.1）：
- * - 紧凑 1/3 屏高度布局，不遮挡上方搜索结果
- * - 完整接管电视遥控器方向键/确定键/返回键，光标不串回底层 App
- * - 左侧常驻局域网手机扫码跨屏输入 + 中间离线中文拼音 + 右侧数字小键盘
+ * 大屏极简电视输入法核心服务（v1.1.0）：
+ * - 紧凑 1/3 屏高度布局 + 完整遥控器方向键接管
+ * - 离线中文拼音：支持多字连续全拼动态切分 + 首字母简拼联想 + 高频影视/日常词库
+ * - 独立「中文符号」与「英文符号」模式，顶部状态栏清晰标识
+ * - 原生键盘「语音」按钮：集成 Sherpa-ONNX 离线中英双语流式实时识别
+ * - 左侧常驻局域网手机扫码跨屏输入
  */
 class TvImeService : InputMethodService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var pinyinEngine: PinyinEngine
+    private lateinit var voiceRecognizer: VoiceRecognizer
     private var httpServer: LanHttpServer? = null
 
     private val composing = StringBuilder()
     private var isChineseMode = true
     private var isSymbolMode = false
+    private var isChineseSymbol = true
+
+    // 语音识别实时状态
+    private var voiceStatusText: String? = null
+    private var voicePartialText: String? = null
 
     private var tvComposing: TextView? = null
     private var candidateRow: LinearLayout? = null
@@ -41,6 +49,7 @@ class TvImeService : InputMethodService() {
     private var rightGridContainer: LinearLayout? = null
     private var btnLangToggle: Button? = null
     private var btnSymbolToggle: Button? = null
+    private var btnVoiceKey: Button? = null
 
     // 统一二维按键网格（4 行 × 12 列：0..7 为中间区，8..11 为右侧数字区）
     private val keyButtons = Array(4) { arrayOfNulls<Button>(12) }
@@ -50,13 +59,14 @@ class TvImeService : InputMethodService() {
 
     // 顶部候选词栏虚拟光标
     private val candButtons = ArrayList<Button>()
-    private val candWords = ArrayList<String>()
+    private val candItems = ArrayList<PinyinEngine.Candidate>()
     private var inCandidateBar = false
     private var curCandIndex = 0
 
     override fun onCreate() {
         super.onCreate()
         pinyinEngine = PinyinEngine(this)
+        voiceRecognizer = VoiceRecognizer(this).also { it.preloadAsync() }
         httpServer = LanHttpServer(
             port = LanHttpServer.DEFAULT_PORT,
             onCommitText = { text ->
@@ -69,6 +79,7 @@ class TvImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        voiceRecognizer.release()
         httpServer?.stop()
         httpServer = null
         super.onDestroy()
@@ -83,7 +94,7 @@ class TvImeService : InputMethodService() {
             setPadding(dp(56), dp(8), dp(56), dp(12))
         }
 
-        // 1. 顶部紧凑栏：拼音编码 + 候选词条（高 34dp）
+        // 1. 顶部紧凑栏：状态/拼音编码 + 候选词条（高 34dp）
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -137,6 +148,7 @@ class TvImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        stopVoiceIfActive()
         inCandidateBar = false
         curRow = 0
         curCol = 0
@@ -146,14 +158,11 @@ class TvImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        stopVoiceIfActive()
         clearComposing()
         super.onFinishInputView(finishingInput)
     }
 
-    /**
-     * 核心：输入法弹出期间，拦截遥控器方向键 / 确定键 / 返回键 / 删除键，
-     * 防止按键穿透回底层 App，确保遥控器光标完全在输入法内部移动。
-     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isInputViewShown) {
             return super.onKeyDown(keyCode, event)
@@ -186,10 +195,16 @@ class TvImeService : InputMethodService() {
                 true
             }
             KeyEvent.KEYCODE_BACK -> {
-                if (composing.isNotEmpty()) {
-                    deleteOneChar()
-                } else {
-                    requestHideSelf(0)
+                when {
+                    voiceRecognizer.isListening() -> stopVoiceIfActive()
+                    composing.isNotEmpty() -> deleteOneChar()
+                    isSymbolMode -> {
+                        isSymbolMode = false
+                        btnSymbolToggle?.text = "符"
+                        renderMiddleKeys()
+                        updateTopBar()
+                    }
+                    else -> requestHideSelf(0)
                 }
                 true
             }
@@ -256,10 +271,8 @@ class TvImeService : InputMethodService() {
 
     private fun activateCurrent() {
         if (inCandidateBar) {
-            val word = candWords.getOrNull(curCandIndex) ?: return
-            inCandidateBar = false
-            commitWord(word)
-            updateCursorHighlight()
+            val item = candItems.getOrNull(curCandIndex) ?: return
+            commitCandidate(item)
             return
         }
         val spec = keySpecs[curRow][curCol] ?: return
@@ -341,8 +354,8 @@ class TvImeService : InputMethodService() {
         val container = middleGridContainer ?: return
         container.removeAllViews()
 
-        val rows: List<List<KeySpec>> = if (!isSymbolMode) {
-            listOf(
+        val rows: List<List<KeySpec>> = when {
+            !isSymbolMode -> listOf(
                 listOf("A", "B", "C", "D", "E", "F", "G").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
                 listOf("H", "I", "J", "K", "L", "M", "N").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
                 listOf("O", "P", "Q", "R", "S", "T").map { KeySpec(it) } + listOf(
@@ -353,13 +366,27 @@ class TvImeService : InputMethodService() {
                     listOf("U", "V", "W", "X", "Y", "Z").map { KeySpec(it) } +
                     listOf(KeySpec("␣", isFunc = true, action = "SPACE"))
             )
-        } else {
-            listOf(
-                listOf("@", ".", "/", ":", "-", "_", "?").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
-                listOf("!", ",", "。", "，", "；", "：", "、").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
-                listOf("(", ")", "[", "]", "+", "=", "#").map { KeySpec(it) } + KeySpec("清空", isFunc = true, action = "CLEAR"),
-                listOf(KeySpec("返回", isFunc = true, action = "SYM")) +
-                    listOf("*", "&", "%", "$", "~", "'", "\"").map { KeySpec(it) }
+            isChineseSymbol -> listOf(
+                listOf("，", "。", "、", "；", "：", "？", "！").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
+                listOf("“", "”", "‘", "’", "（", "）", "《").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
+                listOf("》", "【", "】", "—", "…", "·", "￥").map { KeySpec(it) } + KeySpec("清空", isFunc = true, action = "CLEAR"),
+                listOf(
+                    KeySpec("切英符", isFunc = true, action = "SYM_LANG"),
+                    KeySpec("返回", isFunc = true, action = "SYM")
+                ) + listOf("～", "〈", "〉", "「", "」", "␣").map {
+                    if (it == "␣") KeySpec("␣", isFunc = true, action = "SPACE") else KeySpec(it)
+                }
+            )
+            else -> listOf(
+                listOf(",", ".", "/", ":", ";", "?", "!").map { KeySpec(it) } + KeySpec("⌫", isFunc = true, action = "BS"),
+                listOf("@", "-", "_", "(", ")", "[", "]").map { KeySpec(it) } + KeySpec("⏎", isFunc = true, action = "ENTER"),
+                listOf("+", "=", "#", "*", "&", "%", "$").map { KeySpec(it) } + KeySpec("清空", isFunc = true, action = "CLEAR"),
+                listOf(
+                    KeySpec("切中符", isFunc = true, action = "SYM_LANG"),
+                    KeySpec("返回", isFunc = true, action = "SYM")
+                ) + listOf("~", "'", "\"", "\\", "|", "␣").map {
+                    if (it == "␣") KeySpec("␣", isFunc = true, action = "SPACE") else KeySpec(it)
+                }
             )
         }
 
@@ -401,7 +428,7 @@ class TvImeService : InputMethodService() {
         val rows = listOf(
             listOf(KeySpec("1"), KeySpec("2"), KeySpec("3"), KeySpec("符", isFunc = true, action = "SYM")),
             listOf(KeySpec("4"), KeySpec("5"), KeySpec("6"), KeySpec("@")),
-            listOf(KeySpec("7"), KeySpec("8"), KeySpec("9"), KeySpec(".com")),
+            listOf(KeySpec("7"), KeySpec("8"), KeySpec("9"), KeySpec("语音", isFunc = true, action = "VOICE")),
             listOf(
                 KeySpec("←", isFunc = true, action = "LEFT"),
                 KeySpec("→", isFunc = true, action = "RIGHT"),
@@ -432,6 +459,7 @@ class TvImeService : InputMethodService() {
                 keyButtons[rIdx][cIdx] = btn
                 keySpecs[rIdx][cIdx] = spec
                 if (spec.action == "SYM") btnSymbolToggle = btn
+                if (spec.action == "VOICE") btnVoiceKey = btn
                 rowLayout.addView(btn)
             }
             container.addView(rowLayout)
@@ -444,7 +472,7 @@ class TvImeService : InputMethodService() {
             text = label
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 3) 11.5f else 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 3) 11f else 14f)
             typeface = Typeface.DEFAULT_BOLD
             setBackgroundResource(if (isFunc) R.drawable.key_func_bg else R.drawable.key_bg)
             isFocusable = false
@@ -459,37 +487,53 @@ class TvImeService : InputMethodService() {
 
     private fun handleKeyPress(spec: KeySpec) {
         when (spec.action) {
+            "VOICE" -> toggleVoiceInput()
             "BS" -> deleteOneChar()
             "ENTER" -> {
-                if (composing.isNotEmpty()) {
-                    val topWord = pinyinEngine.query(composing.toString(), 1).firstOrNull() ?: composing.toString()
-                    commitWord(topWord)
+                if (voiceRecognizer.isListening()) {
+                    voiceRecognizer.stop()
+                } else if (composing.isNotEmpty()) {
+                    val top = pinyinEngine.query(composing.toString(), 1).firstOrNull()
+                    if (top != null) commitCandidate(top) else commitFullText(composing.toString())
                 } else {
                     performEnterAction()
                 }
             }
             "CLEAR" -> {
+                stopVoiceIfActive()
                 clearComposing()
                 clearEditorText()
             }
-            "HIDE" -> requestHideSelf(0)
+            "HIDE" -> {
+                stopVoiceIfActive()
+                requestHideSelf(0)
+            }
             "LANG" -> {
                 if (composing.isNotEmpty()) {
-                    commitWord(composing.toString())
+                    commitFullText(composing.toString())
                 }
                 isChineseMode = !isChineseMode
                 btnLangToggle?.text = if (isChineseMode) "中/英" else "英/中"
                 updateTopBar()
             }
             "SYM" -> {
+                if (!isSymbolMode) {
+                    isChineseSymbol = isChineseMode
+                }
                 isSymbolMode = !isSymbolMode
                 btnSymbolToggle?.text = if (isSymbolMode) "字母" else "符"
                 renderMiddleKeys()
+                updateTopBar()
+            }
+            "SYM_LANG" -> {
+                isChineseSymbol = !isChineseSymbol
+                renderMiddleKeys()
+                updateTopBar()
             }
             "SPACE" -> {
                 if (composing.isNotEmpty()) {
-                    val topWord = pinyinEngine.query(composing.toString(), 1).firstOrNull() ?: composing.toString()
-                    commitWord(topWord)
+                    val top = pinyinEngine.query(composing.toString(), 1).firstOrNull()
+                    if (top != null) commitCandidate(top) else commitFullText(composing.toString())
                 } else {
                     currentInputConnection?.commitText(" ", 1)
                 }
@@ -499,17 +543,80 @@ class TvImeService : InputMethodService() {
             else -> {
                 val ch = spec.label
                 if (isChineseMode && !isSymbolMode && ch.length == 1 && ch[0] in 'A'..'Z') {
+                    voiceStatusText = null
+                    voicePartialText = null
                     composing.append(ch[0].lowercaseChar())
                     updateTopBar()
                 } else {
                     if (composing.isNotEmpty()) {
-                        commitWord(composing.toString())
+                        commitFullText(composing.toString())
                     }
                     val out = if (ch.length == 1 && ch[0] in 'A'..'Z') ch.lowercase() else ch
                     currentInputConnection?.commitText(out, 1)
                 }
             }
         }
+    }
+
+    private fun toggleVoiceInput() {
+        if (voiceRecognizer.isListening()) {
+            voiceRecognizer.stop()
+            return
+        }
+        if (composing.isNotEmpty()) {
+            commitFullText(composing.toString())
+        }
+        voiceStatusText = "🎤 请说话（支持中英文，说完停顿或再按停止）"
+        voicePartialText = ""
+        updateVoiceButtonUi(active = true)
+        updateTopBar()
+
+        voiceRecognizer.start(
+            onPartial = { partial ->
+                mainHandler.post {
+                    voicePartialText = partial
+                    updateTopBar()
+                }
+            },
+            onFinal = { finalText ->
+                mainHandler.post {
+                    updateVoiceButtonUi(active = false)
+                    voicePartialText = null
+                    if (finalText.isNotEmpty()) {
+                        currentInputConnection?.commitText(finalText, 1)
+                        voiceStatusText = "已上屏：$finalText"
+                    } else {
+                        voiceStatusText = "未检测到语音，请重试"
+                    }
+                    updateTopBar()
+                }
+            },
+            onError = { err ->
+                mainHandler.post {
+                    updateVoiceButtonUi(active = false)
+                    voicePartialText = null
+                    voiceStatusText = err
+                    updateTopBar()
+                }
+            }
+        )
+    }
+
+    private fun stopVoiceIfActive() {
+        if (voiceRecognizer.isListening()) {
+            voiceRecognizer.stop()
+        }
+        updateVoiceButtonUi(active = false)
+        voiceStatusText = null
+        voicePartialText = null
+    }
+
+    private fun updateVoiceButtonUi(active: Boolean) {
+        btnVoiceKey?.apply {
+            text = if (active) "停止" else "语音"
+            setBackgroundResource(if (active) R.drawable.key_voice_active_bg else R.drawable.key_func_bg)
+        }
+        updateCursorHighlight()
     }
 
     private fun deleteOneChar() {
@@ -530,8 +637,23 @@ class TvImeService : InputMethodService() {
         updateTopBar()
     }
 
-    private fun commitWord(word: String) {
-        currentInputConnection?.commitText(word, 1)
+    /** 提交候选词并按消费长度裁剪剩余拼音，支持多字连续批量拼字 */
+    private fun commitCandidate(item: PinyinEngine.Candidate) {
+        currentInputConnection?.commitText(item.text, 1)
+        val consumed = item.consumedLen.coerceIn(0, composing.length)
+        composing.delete(0, consumed)
+        if (composing.isEmpty()) {
+            inCandidateBar = false
+            curCandIndex = 0
+        } else {
+            curCandIndex = 0
+        }
+        updateTopBar()
+        updateCursorHighlight()
+    }
+
+    private fun commitFullText(text: String) {
+        currentInputConnection?.commitText(text, 1)
         composing.setLength(0)
         inCandidateBar = false
         curCandIndex = 0
@@ -583,12 +705,35 @@ class TvImeService : InputMethodService() {
         val row = candidateRow ?: return
         row.removeAllViews()
         candButtons.clear()
-        candWords.clear()
+        candItems.clear()
+
+        // 优先展示实时语音识别状态与结果
+        if (voiceRecognizer.isListening()) {
+            tvComposing?.text = "🎤 录音中"
+            val live = TextView(this).apply {
+                text = if (!voicePartialText.isNullOrEmpty()) voicePartialText else (voiceStatusText ?: "请说话...")
+                setTextColor(Color.parseColor("#FDE047"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            row.addView(live)
+            return
+        }
 
         if (composing.isEmpty()) {
-            tvComposing?.text = if (isChineseMode) "中文拼音" else "英文模式"
+            tvComposing?.text = when {
+                isSymbolMode && isChineseSymbol -> "中文符号"
+                isSymbolMode && !isChineseSymbol -> "英文符号"
+                isChineseMode -> "中文拼音"
+                else -> "英文模式"
+            }
+            val hintText = voiceStatusText ?: when {
+                isSymbolMode && isChineseSymbol -> "当前为中文全角标点，点左下角「切英符」切换英文符号"
+                isSymbolMode && !isChineseSymbol -> "当前为英文半角符号，点左下角「切中符」切换中文标点"
+                else -> "支持多字全拼与首字母简拼 · 右侧「语音」中英离线识别 · 左侧手机扫码"
+            }
             val hint = TextView(this).apply {
-                text = "方向键选字 · 向上进入候选词 · 左侧手机扫码打字/语音"
+                text = hintText
                 setTextColor(Color.parseColor("#94A3B8"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             }
@@ -597,11 +742,11 @@ class TvImeService : InputMethodService() {
         }
 
         val py = composing.toString()
-        tvComposing?.text = py
-        val candidates = pinyinEngine.query(py, 24)
-        for ((idx, word) in candidates.withIndex()) {
+        tvComposing?.text = pinyinEngine.formatComposing(py)
+        val candidates = pinyinEngine.query(py, 28)
+        for (item in candidates) {
             val btn = Button(this).apply {
-                text = word
+                text = item.text
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -616,11 +761,11 @@ class TvImeService : InputMethodService() {
                     marginEnd = dp(6)
                 }
                 setOnClickListener {
-                    commitWord(word)
+                    commitCandidate(item)
                 }
             }
             candButtons.add(btn)
-            candWords.add(word)
+            candItems.add(item)
             row.addView(btn)
         }
         curCandIndex = 0

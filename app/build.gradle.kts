@@ -11,8 +11,12 @@ android {
         applicationId = "com.sonytv.ime"
         minSdk = 21
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
+
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -22,7 +26,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 云端无自定义密钥时复用 debug 签名以便直接安装，也支持通过环境变量注入正式签名
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -35,8 +38,13 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    androidResources {
+        noCompress += listOf("onnx", "txt")
+    }
 }
 
 dependencies {
     implementation("com.google.zxing:core:3.5.3")
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
 }

@@ -5,6 +5,7 @@
 </p>
 
 [![Release](https://img.shields.io/github/v/release/alexfan0323-spec/SonyTV-IME?color=2563eb&label=Release)](https://github.com/alexfan0323-spec/SonyTV-IME/releases)
+[![Downloads](https://img.shields.io/github/downloads/alexfan0323-spec/SonyTV-IME/total?color=059669&label=Downloads)](https://github.com/alexfan0323-spec/SonyTV-IME/releases)
 [![Build](https://github.com/alexfan0323-spec/SonyTV-IME/actions/workflows/build.yml/badge.svg)](https://github.com/alexfan0323-spec/SonyTV-IME/actions)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%20TV%205.0%2B-orange.svg)](#安装与启用adb)

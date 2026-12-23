@@ -347,7 +347,7 @@ class TvImeService : InputMethodService() {
             else -> {
                 val ch = spec.label
                 if (isChineseMode && !isSymbolMode && ch.length == 1 && ch[0] in 'A'..'Z') {
-                    composing.append(ch.lowercaseChar())
+                    composing.append(ch[0].lowercaseChar())
                     updateTopBar()
                 } else {
                     if (composing.isNotEmpty()) {

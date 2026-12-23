@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440">
+  <rect width="960" height="440" rx="18" fill="#0b1220"/>
+
+  <!-- 左侧：手机扫码网页预览 -->
+  <rect x="40" y="28" width="380" height="384" rx="22" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+  <text x="68" y="72" fill="#f8fafc" font-family="-apple-system,PingFang SC,sans-serif" font-size="22" font-weight="700">📺 电视跨屏输入</text>
+  <text x="68" y="98" fill="#94a3b8" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">支持手机打字、粘贴长网址，或手机键盘语音输入</text>
+  <rect x="68" y="116" width="324" height="96" rx="12" fill="#0f172a" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="84" y="150" fill="#e2e8f0" font-family="-apple-system,PingFang SC,sans-serif" font-size="16">我要看流浪地球2 4K 蓝光|</text>
+
+  <rect x="68" y="226" width="156" height="44" rx="10" fill="#2563eb"/>
+  <text x="146" y="254" text-anchor="middle" fill="#fff" font-family="-apple-system,PingFang SC,sans-serif" font-size="15" font-weight="600">发送到电视</text>
+  <rect x="236" y="226" width="156" height="44" rx="10" fill="#059669"/>
+  <text x="314" y="254" text-anchor="middle" fill="#fff" font-family="-apple-system,PingFang SC,sans-serif" font-size="15" font-weight="600">发送并搜索</text>
+
+  <rect x="68" y="282" width="100" height="40" rx="10" fill="#334155"/>
+  <text x="118" y="308" text-anchor="middle" fill="#fff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14">⌫ 退格</text>
+  <rect x="180" y="282" width="100" height="40" rx="10" fill="#334155"/>
+  <text x="230" y="308" text-anchor="middle" fill="#fff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14">⏎ 搜索</text>
+  <rect x="292" y="282" width="100" height="40" rx="10" fill="#dc2626"/>
+  <text x="342" y="308" text-anchor="middle" fill="#fff" font-family="-apple-system,PingFang SC,sans-serif" font-size="14">清空框</text>
+
+  <rect x="68" y="334" width="324" height="38" rx="10" fill="#334155"/>
+  <text x="230" y="359" text-anchor="middle" fill="#e2e8f0" font-family="-apple-system,PingFang SC,sans-serif" font-size="14">收起电视键盘</text>
+  <text x="230" y="396" text-anchor="middle" fill="#38bdf8" font-family="-apple-system,PingFang SC,sans-serif" font-size="13">✓ 已发送到电视</text>
+
+  <!-- 右侧：核心特性卡片 -->
+  <g font-family="-apple-system,PingFang SC,sans-serif">
+    <rect x="456" y="28" width="464" height="114" rx="16" fill="#1e293b" stroke="#334155"/>
+    <text x="484" y="64" fill="#60a5fa" font-size="19" font-weight="700">🎤 离线中英双语流式语音</text>
+    <text x="484" y="94" fill="#cbd5e1" font-size="14">内置 Sherpa-ONNX 轻量 Zipformer 双语模型，纯本地识别</text>
+    <text x="484" y="118" fill="#94a3b8" font-size="13">中英文混说实时上屏 · 零外网依赖 · 不抢遥控器系统语音键</text>
+
+    <rect x="456" y="162" width="464" height="114" rx="16" fill="#1e293b" stroke="#334155"/>
+    <text x="484" y="198" fill="#34d399" font-size="19" font-weight="700">⌨️ 动态拼音切分 + 首字母简拼</text>
+    <text x="484" y="228" fill="#cbd5e1" font-size="14">支持多字连续全拼（如 huangyan → 谎言）与无限长逐音节选字</text>
+    <text x="484" y="252" fill="#94a3b8" font-size="13">支持高频首字母简拼联想（hy → 谎言/欢迎，wm → 我们/完美）</text>
+
+    <rect x="456" y="296" width="464" height="116" rx="16" fill="#1e293b" stroke="#334155"/>
+    <text x="484" y="332" fill="#fbbf24" font-size="19" font-weight="700">📱 局域网免 App 扫码 + 中英符号分离</text>
+    <text x="484" y="362" fill="#cbd5e1" font-size="14">微信 / 相机扫码秒开输入页，粘贴长链接、语音输入零延迟</text>
+    <text x="484" y="386" fill="#94a3b8" font-size="13">独立「中文符号」与「英文符号」面板 · 1/3 屏紧凑高度不挡片</text>
+  </g>
+</svg>

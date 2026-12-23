@@ -17,12 +17,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 大屏极简电视输入法核心服务。
- * 三栏深色大屏布局（借鉴小米搜狗 TV 版）：
- * - 顶部：实时拼音编码与中文候选词条
- * - 左侧：常驻局域网手机扫码跨屏输入卡片
- * - 中间：7 列大屏字母 / 符号键盘
- * - 右侧：数字小键盘与常用控制键
+ * 大屏极简电视输入法核心服务（v1.0.1）：
+ * - 紧凑 1/3 屏高度布局，不遮挡上方搜索结果
+ * - 完整接管电视遥控器方向键/确定键/返回键，光标不串回底层 App
+ * - 左侧常驻局域网手机扫码跨屏输入 + 中间离线中文拼音 + 右侧数字小键盘
  */
 class TvImeService : InputMethodService() {
 
@@ -40,9 +38,21 @@ class TvImeService : InputMethodService() {
     private var qrImageView: ImageView? = null
     private var tvUrlHint: TextView? = null
     private var middleGridContainer: LinearLayout? = null
+    private var rightGridContainer: LinearLayout? = null
     private var btnLangToggle: Button? = null
     private var btnSymbolToggle: Button? = null
-    private var firstLetterKey: View? = null
+
+    // 统一二维按键网格（4 行 × 12 列：0..7 为中间区，8..11 为右侧数字区）
+    private val keyButtons = Array(4) { arrayOfNulls<Button>(12) }
+    private val keySpecs = Array(4) { arrayOfNulls<KeySpec>(12) }
+    private var curRow = 0
+    private var curCol = 0
+
+    // 顶部候选词栏虚拟光标
+    private val candButtons = ArrayList<Button>()
+    private val candWords = ArrayList<String>()
+    private var inCandidateBar = false
+    private var curCandIndex = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -69,25 +79,25 @@ class TvImeService : InputMethodService() {
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#111827"))
-            setPadding(dp(24), dp(12), dp(24), dp(16))
+            setBackgroundColor(Color.parseColor("#EE0F172A"))
+            setPadding(dp(56), dp(8), dp(56), dp(12))
         }
 
-        // 1. 顶部：拼音编码 + 候选词条
+        // 1. 顶部紧凑栏：拼音编码 + 候选词条（高 34dp）
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(46)
-            ).apply { bottomMargin = dp(8) }
+                dp(34)
+            ).apply { bottomMargin = dp(6) }
         }
 
         tvComposing = TextView(this).apply {
             setTextColor(Color.parseColor("#60A5FA"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8), 0, dp(14), 0)
+            setPadding(dp(4), 0, dp(12), 0)
             text = "中文拼音"
         }
         topBar.addView(tvComposing)
@@ -105,7 +115,7 @@ class TvImeService : InputMethodService() {
         topBar.addView(candidateScroll)
         root.addView(topBar)
 
-        // 2. 主体三栏：左侧扫码 + 中间字母 + 右侧数字
+        // 2. 主体三栏：总高约 156dp（4 行 × 36dp + 3 × 4dp 间距）
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -121,14 +131,18 @@ class TvImeService : InputMethodService() {
 
         root.addView(body)
         refreshQrCode()
+        updateCursorHighlight()
         return root
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        inCandidateBar = false
+        curRow = 0
+        curCol = 0
         clearComposing()
         refreshQrCode()
-        firstLetterKey?.requestFocus()
+        updateCursorHighlight()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -136,12 +150,139 @@ class TvImeService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
+    /**
+     * 核心：输入法弹出期间，拦截遥控器方向键 / 确定键 / 返回键 / 删除键，
+     * 防止按键穿透回底层 App，确保遥控器光标完全在输入法内部移动。
+     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && composing.isNotEmpty()) {
-            deleteOneChar()
-            return true
+        if (!isInputViewShown) {
+            return super.onKeyDown(keyCode, event)
         }
-        return super.onKeyDown(keyCode, event)
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                moveUp()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                moveDown()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                moveLeft()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                moveRight()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                activateCurrent()
+                true
+            }
+            KeyEvent.KEYCODE_DEL -> {
+                deleteOneChar()
+                true
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                if (composing.isNotEmpty()) {
+                    deleteOneChar()
+                } else {
+                    requestHideSelf(0)
+                }
+                true
+            }
+            else -> super.onKeyDown(keyCode, event)
+        }
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isInputViewShown) {
+            return super.onKeyUp(keyCode, event)
+        }
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DEL,
+            KeyEvent.KEYCODE_BACK -> true
+            else -> super.onKeyUp(keyCode, event)
+        }
+    }
+
+    private fun moveUp() {
+        if (inCandidateBar) return
+        if (curRow > 0) {
+            curRow--
+        } else if (candButtons.isNotEmpty()) {
+            inCandidateBar = true
+            curCandIndex = curCandIndex.coerceIn(0, candButtons.lastIndex)
+        }
+        updateCursorHighlight()
+    }
+
+    private fun moveDown() {
+        if (inCandidateBar) {
+            inCandidateBar = false
+            curRow = 0
+        } else if (curRow < 3) {
+            curRow++
+        }
+        updateCursorHighlight()
+    }
+
+    private fun moveLeft() {
+        if (inCandidateBar) {
+            if (curCandIndex > 0) curCandIndex--
+        } else {
+            curCol = if (curCol > 0) curCol - 1 else 11
+        }
+        updateCursorHighlight()
+    }
+
+    private fun moveRight() {
+        if (inCandidateBar) {
+            if (curCandIndex < candButtons.lastIndex) curCandIndex++
+        } else {
+            curCol = if (curCol < 11) curCol + 1 else 0
+        }
+        updateCursorHighlight()
+    }
+
+    private fun activateCurrent() {
+        if (inCandidateBar) {
+            val word = candWords.getOrNull(curCandIndex) ?: return
+            inCandidateBar = false
+            commitWord(word)
+            updateCursorHighlight()
+            return
+        }
+        val spec = keySpecs[curRow][curCol] ?: return
+        handleKeyPress(spec)
+    }
+
+    private fun updateCursorHighlight() {
+        for (r in 0 until 4) {
+            for (c in 0 until 12) {
+                keyButtons[r][c]?.isSelected = (!inCandidateBar && r == curRow && c == curCol)
+            }
+        }
+        for (i in candButtons.indices) {
+            val selected = (inCandidateBar && i == curCandIndex)
+            candButtons[i].isSelected = selected
+            if (selected) {
+                val target = candButtons[i]
+                candidateScroll?.post {
+                    val scrollX = (target.left - dp(40)).coerceAtLeast(0)
+                    candidateScroll?.smoothScrollTo(scrollX, 0)
+                }
+            }
+        }
     }
 
     private fun buildQrCard(): View {
@@ -149,25 +290,25 @@ class TvImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundResource(R.drawable.card_bg)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(dp(186), dp(248)).apply {
-                rightMargin = dp(16)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(132), dp(156)).apply {
+                rightMargin = dp(12)
             }
         }
 
         val title = TextView(this).apply {
             text = "手机扫码输入"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
         card.addView(title)
 
         qrImageView = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(146), dp(146)).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(8)
+            layoutParams = LinearLayout.LayoutParams(dp(98), dp(98)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
             }
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
@@ -175,9 +316,9 @@ class TvImeService : InputMethodService() {
 
         tvUrlHint = TextView(this).apply {
             setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
             gravity = Gravity.CENTER
-            text = "支持打字/粘贴/语音"
+            text = "扫码打字/语音"
         }
         card.addView(tvUrlHint)
 
@@ -187,8 +328,8 @@ class TvImeService : InputMethodService() {
     private fun buildMiddleKeyboard(): View {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.85f).apply {
-                rightMargin = dp(14)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2.0f).apply {
+                rightMargin = dp(10)
             }
         }
         middleGridContainer = container
@@ -199,7 +340,6 @@ class TvImeService : InputMethodService() {
     private fun renderMiddleKeys() {
         val container = middleGridContainer ?: return
         container.removeAllViews()
-        firstLetterKey = null
 
         val rows: List<List<KeySpec>> = if (!isSymbolMode) {
             listOf(
@@ -228,21 +368,27 @@ class TvImeService : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(58)
+                    dp(36)
                 ).apply {
-                    if (rIdx > 0) topMargin = dp(6)
+                    if (rIdx > 0) topMargin = dp(4)
                 }
             }
             for ((cIdx, spec) in row.withIndex()) {
                 val btn = createKeyButton(spec.label, spec.isFunc) {
+                    inCandidateBar = false
+                    curRow = rIdx
+                    curCol = cIdx
+                    updateCursorHighlight()
                     handleKeyPress(spec)
                 }
+                keyButtons[rIdx][cIdx] = btn
+                keySpecs[rIdx][cIdx] = spec
                 if (spec.action == "LANG") btnLangToggle = btn
-                if (rIdx == 0 && cIdx == 0) firstLetterKey = btn
                 rowLayout.addView(btn)
             }
             container.addView(rowLayout)
         }
+        updateCursorHighlight()
     }
 
     private fun buildRightKeypad(): View {
@@ -250,6 +396,7 @@ class TvImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
         }
+        rightGridContainer = container
 
         val rows = listOf(
             listOf(KeySpec("1"), KeySpec("2"), KeySpec("3"), KeySpec("符", isFunc = true, action = "SYM")),
@@ -268,15 +415,22 @@ class TvImeService : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    dp(58)
+                    dp(36)
                 ).apply {
-                    if (rIdx > 0) topMargin = dp(6)
+                    if (rIdx > 0) topMargin = dp(4)
                 }
             }
-            for (spec in row) {
+            for ((offset, spec) in row.withIndex()) {
+                val cIdx = 8 + offset
                 val btn = createKeyButton(spec.label, spec.isFunc) {
+                    inCandidateBar = false
+                    curRow = rIdx
+                    curCol = cIdx
+                    updateCursorHighlight()
                     handleKeyPress(spec)
                 }
+                keyButtons[rIdx][cIdx] = btn
+                keySpecs[rIdx][cIdx] = spec
                 if (spec.action == "SYM") btnSymbolToggle = btn
                 rowLayout.addView(btn)
             }
@@ -290,15 +444,14 @@ class TvImeService : InputMethodService() {
             text = label
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 3) 14f else 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length >= 3) 11.5f else 14f)
             typeface = Typeface.DEFAULT_BOLD
             setBackgroundResource(if (isFunc) R.drawable.key_func_bg else R.drawable.key_bg)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setPadding(dp(2), 0, dp(2), 0)
+            isFocusable = false
+            setPadding(dp(1), 0, dp(1), 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+                marginStart = dp(2)
+                marginEnd = dp(2)
             }
             setOnClickListener { onClick() }
         }
@@ -332,7 +485,6 @@ class TvImeService : InputMethodService() {
                 isSymbolMode = !isSymbolMode
                 btnSymbolToggle?.text = if (isSymbolMode) "字母" else "符"
                 renderMiddleKeys()
-                firstLetterKey?.requestFocus()
             }
             "SPACE" -> {
                 if (composing.isNotEmpty()) {
@@ -363,7 +515,9 @@ class TvImeService : InputMethodService() {
     private fun deleteOneChar() {
         if (composing.isNotEmpty()) {
             composing.deleteCharAt(composing.length - 1)
+            if (composing.isEmpty()) inCandidateBar = false
             updateTopBar()
+            updateCursorHighlight()
         } else {
             currentInputConnection?.deleteSurroundingText(1, 0)
         }
@@ -371,13 +525,18 @@ class TvImeService : InputMethodService() {
 
     private fun clearComposing() {
         composing.setLength(0)
+        inCandidateBar = false
+        curCandIndex = 0
         updateTopBar()
     }
 
     private fun commitWord(word: String) {
         currentInputConnection?.commitText(word, 1)
         composing.setLength(0)
+        inCandidateBar = false
+        curCandIndex = 0
         updateTopBar()
+        updateCursorHighlight()
     }
 
     private fun commitRemoteText(text: String) {
@@ -423,13 +582,15 @@ class TvImeService : InputMethodService() {
     private fun updateTopBar() {
         val row = candidateRow ?: return
         row.removeAllViews()
+        candButtons.clear()
+        candWords.clear()
 
         if (composing.isEmpty()) {
             tvComposing?.text = if (isChineseMode) "中文拼音" else "英文模式"
             val hint = TextView(this).apply {
-                text = "方向键输入拼音，向上选词；或直接手机扫码打字/语音上屏"
+                text = "方向键选字 · 向上进入候选词 · 左侧手机扫码打字/语音"
                 setTextColor(Color.parseColor("#94A3B8"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             }
             row.addView(hint)
             return
@@ -438,30 +599,31 @@ class TvImeService : InputMethodService() {
         val py = composing.toString()
         tvComposing?.text = py
         val candidates = pinyinEngine.query(py, 24)
-        for (word in candidates) {
+        for ((idx, word) in candidates.withIndex()) {
             val btn = Button(this).apply {
                 text = word
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 setBackgroundResource(R.drawable.cand_bg)
-                isFocusable = true
-                isFocusableInTouchMode = true
-                minWidth = dp(48)
-                setPadding(dp(14), 0, dp(14), 0)
+                isFocusable = false
+                minWidth = dp(40)
+                setPadding(dp(10), 0, dp(10), 0)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(38)
+                    dp(30)
                 ).apply {
-                    marginEnd = dp(8)
+                    marginEnd = dp(6)
                 }
                 setOnClickListener {
                     commitWord(word)
-                    firstLetterKey?.requestFocus()
                 }
             }
+            candButtons.add(btn)
+            candWords.add(word)
             row.addView(btn)
         }
+        curCandIndex = 0
         candidateScroll?.scrollTo(0, 0)
     }
 
@@ -469,7 +631,7 @@ class TvImeService : InputMethodService() {
         val ip = QrCodeUtil.getLocalIpAddress()
         val url = "http://$ip:${LanHttpServer.DEFAULT_PORT}"
         tvUrlHint?.text = "$ip:${LanHttpServer.DEFAULT_PORT}"
-        qrImageView?.setImageBitmap(QrCodeUtil.generateQrBitmap(url, 260))
+        qrImageView?.setImageBitmap(QrCodeUtil.generateQrBitmap(url, 220))
     }
 
     private fun dp(value: Int): Int {
